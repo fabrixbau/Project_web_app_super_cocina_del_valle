@@ -14,4 +14,5 @@ urlpatterns = [
     path("pedidos/", views.orders, name="orders"),
     path("repartos/", views.deliveries, name="deliveries"),
     path("reportes/", views.reports, name="reports"),
+    path("ajustes/", views.operation_settings, name="settings"),
 ]

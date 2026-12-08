@@ -10,12 +10,16 @@ from django.contrib import messages
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import ADMIN, OPERATIONAL_ROLES, ORDER_TAKER, role_required, user_has_any_role
 
+from orders.models import Order
+
 from .models import InternalNotification, StockAlert, StockAlertDismissal
+from .services import acknowledge_delivery_reminder, due_delivery_reminders
 
 
 @role_required(*OPERATIONAL_ROLES)
@@ -76,7 +80,43 @@ def notification_pending(request):
 
     orders, total = notification_counts(request.user)
     latest = InternalNotification.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
-    return JsonResponse({"pending": orders, "total": total, "latest": latest})
+    return JsonResponse({
+        "pending": orders, "total": total, "latest": latest,
+        "reminders": delivery_reminder_payload(),
+    })
+
+
+def delivery_reminder_payload(now=None):
+    """Avisos de entrega próxima para order-alert.js (marco azul y tarjetas)."""
+    now = now or timezone.now()
+    reminders = []
+    for order in due_delivery_reminders(now):
+        requested = timezone.localtime(order.requested_for)
+        minutes_left = round((order.requested_for - now).total_seconds() / 60)
+        reminders.append({
+            "id": order.pk,
+            # Llave única por hora: si reprograman el pedido, cuenta como aviso nuevo (suena otra vez).
+            "key": f"{order.pk}:{int(order.requested_for.timestamp())}",
+            "folio": order.formatted_number,
+            "customer": order.customer_name or "Sin nombre",
+            "type": "Domicilio" if order.order_type == Order.OrderType.DELIVERY else "Recoger",
+            "time": f"{requested:%H:%M}",
+            "minutes_left": minutes_left,
+            "url": reverse("orders:order_detail", args=(order.pk,)),
+            "ack_url": reverse("notifications:delivery_reminder_ack", args=(order.pk,)),
+        })
+    return reminders
+
+
+@require_POST
+@role_required(ADMIN, ORDER_TAKER)
+def delivery_reminder_ack(request, order_id):
+    """"Enterado": apaga el aviso de este pedido en todas las pantallas."""
+    order = get_object_or_404(Order, pk=order_id)
+    acknowledge_delivery_reminder(order, request.user)
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        return JsonResponse({"ok": True})
+    return redirect("orders:order_detail", order_id=order.pk)
 
 
 @require_POST

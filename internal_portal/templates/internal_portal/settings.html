@@ -1,0 +1,19 @@
+{% extends "base_internal.html" %}
+{% block title %}Ajustes{% endblock %}
+{% block content %}
+  <div class="page-heading"><div><h1>Ajustes</h1><p>Ajustes generales de la operación. Sólo Administrador puede cambiarlos.</p></div></div>
+  {% for message in messages %}<p class="message {{ message.tags }}">{{ message }}</p>{% endfor %}
+  <section class="card operation-settings-card">
+    <h2>Aviso de entrega próxima</h2>
+    <p>En pedidos programados (hora solicitada al menos 30 minutos después de capturarlos), las pantallas de Administrador y Telefonista se marcan con un borde <strong>azul parpadeante</strong> y una tarjeta con el pedido, hasta que alguien presiona <strong>Enterado</strong>.</p>
+    <form method="post" class="operation-settings-form">{% csrf_token %}
+      {{ form.non_field_errors }}
+      <label for="{{ form.delivery_reminder_minutes.id_for_label }}">{{ form.delivery_reminder_minutes.label }}</label>
+      <div class="operation-settings-minutes">{{ form.delivery_reminder_minutes }}<span>minutos antes</span></div>
+      {{ form.delivery_reminder_minutes.errors }}
+      <small>Ejemplo: con 10, un pedido para las 2:00 p. m. avisa a la 1:50 p. m.</small>
+      <button type="submit">Guardar ajustes</button>
+    </form>
+    {% if settings_row.updated_by %}<p class="operation-settings-meta">Último cambio: {{ settings_row.updated_by.get_full_name|default:settings_row.updated_by.username }} · {{ settings_row.updated_at|date:"d/m/Y H:i" }}</p>{% endif %}
+  </section>
+{% endblock %}

@@ -26,6 +26,8 @@ SECTION_ROLE_MATRIX = {
     # Telefonista también administra el menú (productos, categorías, menú del día, paquetes).
     "menu": (ADMIN, ORDER_TAKER),
     "inventory_tracking": OPERATIONAL_ROLES,
+    # Ajustes de operación (p. ej. minutos del aviso de entrega próxima).
+    "settings": (ADMIN,),
 }
 
 

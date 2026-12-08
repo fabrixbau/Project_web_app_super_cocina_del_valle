@@ -16,7 +16,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -262,6 +262,14 @@ class Order(models.Model):
         related_name="orders_attention_started",
     )
     attention_started_at = models.DateTimeField(null=True, blank=True)
+    # Aviso de entrega próxima: guarda la hora solicitada que alguien marcó como "Enterado".
+    # Si después cambia la hora del pedido, ya no coincide y el aviso vuelve a encenderse.
+    delivery_reminder_ack_for = models.DateTimeField(null=True, blank=True)
+    delivery_reminder_ack_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="delivery_reminders_acknowledged",
+    )
+    delivery_reminder_ack_at = models.DateTimeField(null=True, blank=True)
     delivery_person = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="assigned_delivery_orders",
@@ -687,3 +695,29 @@ class CashRegisterExpense(models.Model):
 
     def __str__(self):
         return f"{self.concept} · ${self.amount}"
+
+
+class OperationSettings(models.Model):
+    """Ajustes generales de la operación (una sola fila, la edita Administrador)."""
+
+    delivery_reminder_minutes = models.PositiveSmallIntegerField(
+        "avisar antes de la hora de entrega (minutos)",
+        default=10,
+        validators=[MinValueValidator(1), MaxValueValidator(180)],
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+
+    class Meta:
+        verbose_name = "ajustes de operación"
+        verbose_name_plural = "ajustes de operación"
+
+    def __str__(self):
+        return "Ajustes de operación"
+
+    @classmethod
+    def load(cls):
+        settings_row, _ = cls.objects.get_or_create(pk=1)
+        return settings_row

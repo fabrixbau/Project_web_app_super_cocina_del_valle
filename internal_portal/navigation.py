@@ -13,4 +13,5 @@ SECTIONS = (
     {"key": "inventory_tracking", "title": "Existencias", "description": "Seguimiento de productos preparados y comprometidos.", "url_name": "menu:inventory_tracking"},
     {"key": "reports", "title": "Reportes", "description": "Información administrativa.", "url_name": "internal_portal:reports"},
     {"key": "menu", "title": "Menú", "description": "Categorías y productos.", "url_name": "menu:configuration"},
+    {"key": "settings", "title": "Ajustes", "description": "Avisos y ajustes generales de la operación.", "url_name": "internal_portal:settings"},
 )

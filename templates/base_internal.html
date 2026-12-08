@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Super Cocina del Valle{% endblock %}</title>
   <script src="/static/js/yeemovil-x20.js?v=2"></script>
-  <link rel="stylesheet" href="/static/css/app.css?v=416">
+  <link rel="stylesheet" href="/static/css/app.css?v=417">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@600;700;800;900&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 </head>
 <body{% if can_receive_order_alerts and pending_order_notification_count %} class="has-order-alert"{% endif %}>
-  {% if can_receive_order_alerts %}<div class="order-alert-frame" aria-hidden="true"></div><span class="pp-visually-hidden" role="status" data-order-alert-status></span>{% endif %}
+  {% if can_receive_order_alerts %}<div class="order-alert-frame" aria-hidden="true"></div><span class="pp-visually-hidden" role="status" data-order-alert-status></span><section class="delivery-reminder-stack" data-delivery-reminders aria-live="assertive" aria-label="Pedidos por entregar" hidden></section>{% endif %}
   <header class="topbar{% if request.resolver_match.namespace == 'tables' %} is-tables-module{% endif %}">
     <a class="topbar-brand" href="{% url 'internal_portal:dashboard' %}">
       <span class="topbar-brand-mark" aria-hidden="true">SC</span>
@@ -49,6 +49,6 @@
   {% block extra_js %}{% endblock %}
   <script src="/static/js/search-dismiss.js?v=7"></script>
   <script src="/static/js/live-search.js?v=3"></script>
-  {% if can_receive_order_alerts %}<script src="/static/js/order-alert.js?v=1" data-order-alert-url="{% url 'notifications:notification_pending' %}" data-order-alert-pending="{{ pending_order_notification_count }}"></script>{% endif %}
+  {% if can_receive_order_alerts %}<script src="/static/js/order-alert.js?v=2" data-order-alert-url="{% url 'notifications:notification_pending' %}" data-order-alert-pending="{{ pending_order_notification_count }}"></script>{% endif %}
 </body>
 </html>

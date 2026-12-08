@@ -3,11 +3,13 @@ from datetime import date
 from decimal import Decimal
 
 from django.urls import reverse
-from django.shortcuts import render
+from django.contrib import messages
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from accounts.roles import OPERATIONAL_ROLES, SECTION_ROLE_MATRIX, role_required, user_has_any_role
 
+from .forms import OperationSettingsForm
 from .navigation import SECTIONS
 
 @role_required(*OPERATIONAL_ROLES)
@@ -200,3 +202,18 @@ def reports(request):
         "inventory_rows": inventory_rows, "inventory_totals": inventory_totals,
         "inventory_combines_orders": channel in {"pickup", "delivery"},
     })
+
+
+@role_required(*SECTION_ROLE_MATRIX["settings"])
+def operation_settings(request):
+    from orders.models import OperationSettings
+
+    current = OperationSettings.load()
+    form = OperationSettingsForm(request.POST or None, instance=current)
+    if request.method == "POST" and form.is_valid():
+        saved = form.save(commit=False)
+        saved.updated_by = request.user
+        saved.save()
+        messages.success(request, "Los ajustes fueron guardados.")
+        return redirect("internal_portal:settings")
+    return render(request, "internal_portal/settings.html", {"form": form, "settings_row": current})

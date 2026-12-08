@@ -4,13 +4,22 @@
      el título de la pestaña dice "🔔 (N) Nuevo pedido" y el contador se actualiza sin recargar.
    - Suena un "ding" corto sólo cuando llega una notificación nueva (no en cada página). El
      navegador sólo permite el sonido después de que el usuario tocó la página una vez.
-   - Deja de parpadear cuando abren cada aviso con "Atender y abrir" en Notificaciones. */
+   - Deja de parpadear cuando abren cada aviso con "Atender y abrir" en Notificaciones.
+   Aviso de entrega próxima (pedidos programados, minutos configurables en Ajustes):
+   - En la misma consulta llegan los pedidos cuya hora de entrega está por llegar.
+   - Mientras haya alguno, el marco parpadea en AZUL (gana sobre el amarillo) y aparece una
+     tarjeta por pedido con botón "Enterado", que lo apaga en todas las pantallas.
+   - Suena un tono distinto una sola vez por pedido y hora (si lo reprograman, vuelve a sonar). */
 (() => {
   const script = document.currentScript;
   const url = script?.dataset.orderAlertUrl;
   if (!url) return;
   const POLL_MS = 15000;
   const STORAGE_KEY = "sc-last-order-notification";
+  const REMINDER_KEY = "sc-delivery-reminders-rung";
+  const reminderStack = document.querySelector("[data-delivery-reminders]");
+  const csrfToken = () => document.querySelector("[data-print-csrf] input[name='csrfmiddlewaretoken']")?.value || "";
+  let reminders = [];
   const baseTitle = document.title;
   const badge = document.querySelector("[data-notification-count]");
   const dot = document.querySelector("[data-notification-dot]");
@@ -46,12 +55,91 @@
     });
   };
 
+  // Tono de entrega próxima: tres notas descendentes, distinto al "ding" de pedidos web.
+  const reminderTone = () => {
+    if (!audio) return;
+    if (audio.state === "suspended") audio.resume();
+    const now = audio.currentTime;
+    [[988, 0], [784, 0.22], [659, 0.44]].forEach(([frequency, delay]) => {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "triangle";
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0.0001, now + delay);
+      volume.gain.exponentialRampToValueAtTime(0.4, now + delay + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.3);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(now + delay);
+      tone.stop(now + delay + 0.35);
+    });
+  };
+
+  const readRung = () => { try { return JSON.parse(localStorage.getItem(REMINDER_KEY) || "[]"); } catch (_) { return []; } };
+  const writeRung = (keys) => { try { localStorage.setItem(REMINDER_KEY, JSON.stringify(keys.slice(-60))); } catch (_) { /* sin almacenamiento */ } };
+
+  const reminderTiming = (minutes) => {
+    if (minutes > 0) return `faltan ${minutes} min`;
+    if (minutes === 0) return "es la hora";
+    return `ya pasó la hora (hace ${-minutes} min)`;
+  };
+
+  const renderReminders = () => {
+    if (!reminderStack) return;
+    reminderStack.replaceChildren();
+    reminders.forEach((reminder) => {
+      const card = document.createElement("article");
+      card.className = `delivery-reminder-card${reminder.minutes_left < 0 ? " is-late" : ""}`;
+      const icon = document.createElement("span");
+      icon.className = "delivery-reminder-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "⏰";
+      const body = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = `Entrega a las ${reminder.time} · ${reminderTiming(reminder.minutes_left)}`;
+      const detail = document.createElement("a");
+      detail.href = reminder.url;
+      detail.textContent = `Pedido ${reminder.folio} · ${reminder.customer} · ${reminder.type}`;
+      body.append(title, detail);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Enterado";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        button.textContent = "Guardando…";
+        try {
+          const response = await fetch(reminder.ack_url, {
+            method: "POST", credentials: "same-origin",
+            headers: {"X-CSRFToken": csrfToken(), "X-Requested-With": "XMLHttpRequest"},
+          });
+          if (!response.ok) throw new Error();
+          reminders = reminders.filter((item) => item.key !== reminder.key);
+          renderReminders();
+          check();
+        } catch (_) {
+          button.disabled = false;
+          button.textContent = "Reintentar";
+        }
+      });
+      card.append(icon, body, button);
+      reminderStack.appendChild(card);
+    });
+    reminderStack.hidden = reminders.length === 0;
+    document.body.classList.toggle("has-delivery-reminder", reminders.length > 0);
+  };
+
   const render = (pending, total) => {
     document.body.classList.toggle("has-order-alert", pending > 0);
-    document.title = pending > 0 ? `🔔 (${pending}) Nuevo pedido · ${baseTitle}` : baseTitle;
+    document.title = reminders.length > 0
+      ? `⏰ (${reminders.length}) Entrega próxima · ${baseTitle}`
+      : pending > 0 ? `🔔 (${pending}) Nuevo pedido · ${baseTitle}` : baseTitle;
     if (badge) { badge.textContent = String(total); badge.hidden = total <= 0; }
     if (dot) dot.hidden = total <= 0;
-    if (status) status.textContent = pending > 0 ? `${pending} pedido${pending === 1 ? "" : "s"} sin atender` : "";
+    if (status) {
+      const parts = [];
+      if (reminders.length) parts.push(`${reminders.length} entrega${reminders.length === 1 ? "" : "s"} próxima${reminders.length === 1 ? "" : "s"}`);
+      if (pending > 0) parts.push(`${pending} pedido${pending === 1 ? "" : "s"} sin atender`);
+      status.textContent = parts.join(" · ");
+    }
   };
 
   const check = async () => {
@@ -65,6 +153,14 @@
         if (last && data.pending > 0) ding();
         writeLast(data.latest);
       }
+      reminders = Array.isArray(data.reminders) ? data.reminders : [];
+      const rung = readRung();
+      const fresh = reminders.filter((reminder) => !rung.includes(reminder.key));
+      if (fresh.length) {
+        reminderTone();
+        writeRung([...rung, ...fresh.map((reminder) => reminder.key)]);
+      }
+      renderReminders();
       render(data.pending, data.total);
     } catch (_) { /* sin conexión: se reintenta en la siguiente vuelta */ }
   };
